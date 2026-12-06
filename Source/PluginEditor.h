@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
+#include "CDUpdate.h"
 #include "Rebel.h"
 
 class DeadAirLookAndFeel : public juce::LookAndFeel_V4
@@ -72,6 +73,8 @@ private:
     std::vector<Plate> plates;
     juce::Image backdrop, logoImage;
     juce::Rectangle<int> statusArea, knobArea, monitorArea, badgeArea, crestArea, stripeArea, linkArea;
+    // "UPDATE" lamp on the Castle Danger plate, shown when the site lists a newer version
+    cdupdate::Badge updateBadge { "deadair", JucePlugin_VersionString, "https://castledangermusic.com/project/dead-air/#download" };
     float removedSmooth = 0, pulse = 0, flicker = 0;
     int linkTick = 0, lastState = -1;
 
