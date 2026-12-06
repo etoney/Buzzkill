@@ -498,6 +498,8 @@ DeadAirEditor::DeadAirEditor (DeadAirProcessor& p)
     listenAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "listen", listenButton);
 
     addAndMakeVisible (rebel);
+    addChildComponent (updateBadge);
+    updateBadge.setFont (tex::stencil (13.0f));
     setSize (900, 560);
     startTimerHz (30);
 }
@@ -514,6 +516,7 @@ void DeadAirEditor::resized()
     bolt.setBounds (18, 12, 90, 90);
     badgeArea  = { 632, 14, 252, 86 };
     crestArea  = { 640, 19, 76, 76 };
+    updateBadge.setBounds (crestArea.getRight() + 6, badgeArea.getY() + 57, badgeArea.getRight() - crestArea.getRight() - 14, 18);   // over "WE MAKE MUSIC"
     stripeArea = { 0, 110, getWidth(), 10 };
     linkArea   = { 120, 86, 500, 14 };
     rebel.setBounds (linkArea.getX(), linkArea.getCentreY() - 8, 54, 16);
