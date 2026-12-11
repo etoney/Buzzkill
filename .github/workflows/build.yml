@@ -9,6 +9,31 @@ permissions:
   contents: write
 
 jobs:
+  # the gate's own offline test, including the clip (ARA) path: the whole take read first, then played primed
+  dsp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dead Air render test
+        run: |
+          g++ -O2 -std=c++17 -ISource test/render_test.cpp -o deadair_render
+          DA_CHECK_CLIP=1 ./deadair_render /tmp
+  # ARA: build the real VST3 with ARA on Linux, then a tiny ARA host applies it to a take and checks the gate
+  ara-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libxrender-dev libgl1-mesa-dev ninja-build > /dev/null
+      - name: ARA SDK
+        run: git clone -q --depth 1 --branch releases/2.3.0 --recurse-submodules --shallow-submodules https://github.com/Celemony/ARA_SDK.git "$RUNNER_TEMP/ARA_SDK"
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDEADAIR_ARA_SDK="$RUNNER_TEMP/ARA_SDK"
+      - name: Build
+        run: cmake --build build --config Release --target DeadAir_VST3 DeadAirARAHost -j4
+      - name: Apply Dead Air to a take through ARA and check the gate
+        run: ./build/DeadAirARAHost_artefacts/Release/DeadAirARAHost "$PWD/build/DeadAir_artefacts/Release/VST3/Dead Air.vst3"
   build:
     strategy:
       fail-fast: false
@@ -18,13 +43,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: ARA SDK (Dead Air on the clip itself)
+        shell: bash
+        run: git clone -q --depth 1 --branch releases/2.3.0 --recurse-submodules --shallow-submodules https://github.com/Celemony/ARA_SDK.git "$RUNNER_TEMP/ARA_SDK"
       - name: Configure
         shell: bash
         run: |
+          ARA="$RUNNER_TEMP/ARA_SDK"
           if [ "$RUNNER_OS" = "macOS" ]; then
-            cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+            cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DDEADAIR_ARA_SDK="$ARA"
           else
-            cmake -B build -DCMAKE_BUILD_TYPE=Release
+            cmake -B build -DCMAKE_BUILD_TYPE=Release -DDEADAIR_ARA_SDK="$ARA"
           fi
       - name: Build
         run: cmake --build build --config Release --target DeadAir_VST3

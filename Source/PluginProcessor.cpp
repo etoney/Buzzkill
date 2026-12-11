@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "DeadAirARA.h"
 #include "Rebel.h"
 #include "PluginEditor.h"
 
@@ -71,9 +72,47 @@ bool DeadAirProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return layouts.getMainInputChannelSet() == out;
 }
 
-void DeadAirProcessor::prepareToPlay (double sampleRate, int)
+void DeadAirProcessor::releaseResources()
+{
+   #if JucePlugin_Enable_ARA
+    releaseResourcesForARA();
+   #endif
+}
+
+void DeadAirProcessor::relearn()
+{
+   #if JucePlugin_Enable_ARA
+    if (isBoundToARA())
+        if (auto* r = getPlaybackRenderer<DeadAirRenderer>()) { r->relearn(); return; }
+   #endif
+    engine.requestRelearn();
+}
+
+DeadAirProcessor::AraView DeadAirProcessor::araView() const
+{
+    if (testView != nullptr) return *testView;
+    AraView v;
+   #if JucePlugin_Enable_ARA
+    if (! isBoundToARA()) return v;
+    v.bound = true;
+    if (auto* r = getPlaybackRenderer<DeadAirRenderer>())
+    {
+        const auto rv = r->view();
+        v.clips = rv.clips; v.profiled = rv.profiled; v.reading = rv.reading; v.quietSeconds = rv.quietSeconds;
+    }
+   #endif
+    return v;
+}
+
+void DeadAirProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     currentRate = sampleRate;
+   #if JucePlugin_Enable_ARA
+    prepareToPlayForARA (sampleRate, samplesPerBlock, getMainBusNumOutputChannels(), getProcessingPrecision());
+    if (isBoundToARA()) { engine.prepare (sampleRate); setLatencySamples (0); return; }   // on the clip: it reads ahead instead
+   #else
+    juce::ignoreUnused (samplesPerBlock);
+   #endif
     engine.prepare (sampleRate);          // 5 ms look-ahead: fine to play through live
     setLatencySamples (engine.latencySamples());
 }
@@ -85,6 +124,25 @@ void DeadAirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int nIn = getTotalNumInputChannels(), nOut = getTotalNumOutputChannels();
     for (int c = nIn; c < nOut; ++c) buffer.clear (c, 0, n);
     if (n == 0 || nIn == 0) return;
+
+   #if JucePlugin_Enable_ARA
+    // on the clip: the clip comes from the take itself, through the gate, primed with the take's noise
+    if (isBoundToARA())
+    {
+        auto mb = getBusBuffer (buffer, false, 0);
+        auto* r = getPlaybackRenderer<DeadAirRenderer>();
+        if (r != nullptr) r->setKnobs (releaseParam->load(), listenParam->load() > 0.5f);
+        processBlockForARA (mb, isRealtime(), getPlayHead());
+        if (r != nullptr) r->copyReadouts (engine.tele, (++readoutCount % 4) == 0);
+        double outPow = 0;
+        for (int c = 0; c < mb.getNumChannels(); ++c) for (int i = 0; i < n; ++i) outPow += (double) mb.getSample (c, i) * mb.getSample (c, i);
+        outPow /= juce::jmax (1, mb.getNumChannels() * n);
+        link->env.addPowers (outPow, outPow, n);
+        if (statsReset.exchange (false)) { playPow = 0; playSamples = 0; }
+        if (engine.tele.state.load() == 1) { playPow = playPow.load() + outPow * n; playSamples += n; }
+        return;
+    }
+   #endif
 
     auto& eng = engine;
     eng.setTightness (releaseParam->load());
@@ -121,3 +179,10 @@ void DeadAirProcessor::setStateInformation (const void* data, int sizeInBytes)
 juce::AudioProcessorEditor* DeadAirProcessor::createEditor() { return new DeadAirEditor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new DeadAirProcessor(); }
+
+#if JucePlugin_Enable_ARA
+const ARA::ARAFactory* JUCE_CALLTYPE createARAFactory()
+{
+    return juce::ARADocumentControllerSpecialisation::createARAFactory<DeadAirDocumentController>();
+}
+#endif

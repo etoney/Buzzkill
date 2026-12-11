@@ -7,6 +7,14 @@ Dead Air needs no setup. Put it right after your amp sim (before reverb and
 delay), press play, and let it hear a second of noise with nobody playing. It
 learns the noise by itself and works with any amp sim, at any gain.
 
+ON THE CLIP (ARA): in Studio Pro, drag Dead Air onto the guitar clip itself
+(Logic, Cubase, Reaper: add it as an ARA extension). Dead Air reads the whole
+take first and learns the amp's hum and hiss from its longest quiet stretch,
+so the noise is gone from the very first gap: no second of listening at the
+start. On the clip there is no latency (it reads the clip ahead instead of
+using a look-ahead), and RELEASE and HEAR REMOVED work the same. If a take
+never goes quiet, Dead Air learns as it plays, as it does on the track.
+
 
 -------------------------------------------------------------------------------
 HOW IT BEHAVES

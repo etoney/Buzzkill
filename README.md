@@ -12,7 +12,7 @@ A zero-setup dynamic noise gate for electric guitar, made to sit right after an 
 | **Hysteresis** | Open: anything above the noise keeps it open. Closed: only playing 8 dB over the noise peaks, or a confirmed note in the analysis, reopens it. |
 | **Noise learning** | Learned automatically in quiet moments. Re-learned automatically when the spectrum holds still for 2 s with no pick attack for 3 s (volume knob, preset change). **Relearn** button: ready in ~0.5 s. |
 
-Controls (all optional): **Release** (Natural ↔ Tight, how gently it closes after a ringing note has gone), **Relearn**, **Hear Removed**. Latency: 5 ms.
+Controls (all optional): **Release** (Natural ↔ Tight, how gently it closes after a ringing note has gone), **Relearn**, **Hear Removed**. Latency: 5 ms on the track; none on the clip (ARA, Mac + Windows), where it reads the whole take first and learns the noise from its quietest stretch, so the hum is gone from the first gap.
 
 ## Measured (offline test: DI guitar with pickup hum + hiss through a high-gain amp sim)
 - While playing: 0 of 2,873 5 ms windows changed (completely transparent); attacks 0.00 dB

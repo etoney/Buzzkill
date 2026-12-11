@@ -4,13 +4,29 @@
 #include "CDLink.h"
 
 class DeadAirProcessor : public juce::AudioProcessor
+                       #if JucePlugin_Enable_ARA
+                         , public juce::AudioProcessorARAExtension
+                       #endif
 {
 public:
+   #if JucePlugin_Enable_ARA
+    juce::AudioProcessorARAExtension* getARAClientExtensions() override { return this; }
+   #endif
+    // ARA mode: Dead Air was applied to the clip itself and learned the noise from the whole take
+    struct AraView
+    {
+        bool bound = false;        // applied to a clip (ARA)
+        int clips = 0, profiled = 0, reading = 0;
+        float quietSeconds = 0;    // the longest quiet stretch it learned from
+    };
+    AraView araView() const;
+    void setAraViewForTest (AraView v) { testView = std::make_unique<AraView> (v); }   // headless snapshots only
+
     DeadAirProcessor();
     ~DeadAirProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -38,7 +54,7 @@ public:
 
     // live readouts for the editor
     const bkill::Telemetry& telemetry() const { return engine.tele; }
-    void relearn() { engine.requestRelearn(); }   // safe to call from the UI thread
+    void relearn();   // safe to call from the UI thread (on the clip: every clip learns again from where it plays)
     double getRateForDisplay() const { return currentRate; }
 
     // ---- Castle Danger Link: The Master (on the master bus) hears the whole mix and sets RELEASE
@@ -49,6 +65,8 @@ public:
     void updateTrackProperties (const TrackProperties& props) override { const juce::ScopedLock sl (nameLock); trackName = props.name.value_or (juce::String()); }
 
 private:
+    std::unique_ptr<AraView> testView;
+    int readoutCount = 0;
     bkill::Engine engine;
     double currentRate = 48000.0;
     std::atomic<float>* releaseParam = nullptr;

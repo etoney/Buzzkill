@@ -744,9 +744,23 @@ void DeadAirEditor::drawStatus (juce::Graphics& g, juce::Rectangle<int> area)
     g.setColour (st == 3 ? pal::signalHot : pal::paint);
     g.drawText (names[st], top.withTrimmedLeft (26), juce::Justification::centredLeft);
 
+    // on the clip (ARA): say where the noise came from
+    juce::String stateLine = lines[st];
+    if (const auto ara = proc.araView(); ara.bound)
+    {
+        auto tag = area.reduced (18, 0).withHeight (22).withY (area.getY() + 6);
+        g.setFont (tex::stencil (12.0f).withExtraKerningFactor (0.12f));
+        g.setColour (pal::hazard);
+        g.drawText ("ARA: ON THE CLIP  /  NO LATENCY", tag, juce::Justification::centredRight);
+        if (ara.reading > 0) stateLine = "Reading the whole take to learn its hum and hiss...";
+        else if (ara.profiled > 0 && st != 1 && st != 2)
+            stateLine = "Noise learned from the take (" + juce::String (ara.quietSeconds, 1) + " s of quiet): gated from the first note.";
+        else if (ara.clips > 0 && ara.profiled == 0 && st == 0)
+            stateLine = "The take never goes quiet: learning as it plays. Leave a second of quiet.";
+    }
     g.setFont (tex::plainBold (11.0f));
     g.setColour (pal::paintDim);
-    g.drawText (lines[st], r.removeFromTop (18), juce::Justification::centredLeft);
+    g.drawText (stateLine, r.removeFromTop (18), juce::Justification::centredLeft);
     r.removeFromTop (8);
 
     auto row = [&] (const juce::String& label, const juce::String& value, juce::Colour vc)
@@ -811,7 +825,8 @@ void DeadAirEditor::paint (juce::Graphics& g)
         const double ms = 1000.0 * proc.getLatencySamples() / std::max (1.0, proc.getRateForDisplay());
         g.setFont (tex::plainBold (10.5f));
         g.setColour (pal::paintDim);
-        g.drawFittedText (juce::String (juce::roundToInt (ms)) + " ms look-ahead: play through it live. Your DAW lines it up.",
+        g.drawFittedText (proc.araView().bound ? juce::String ("On the clip: it reads ahead in the take, so there is no latency at all.")
+                                               : juce::String (juce::roundToInt (ms)) + " ms look-ahead: play through it live. Your DAW lines it up.",
                           monitorArea.reduced (16, 0).withTrimmedTop (26).withHeight (30), juce::Justification::centredLeft, 2, 0.9f);
     }
 
