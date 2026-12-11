@@ -60,6 +60,11 @@ int main (int argc, char** argv)
         run (1.0, false, true);                        // measure the gap
         for (int i = 0; i < 20; ++i) ed->refreshNow();
         check (writePng (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), dir.getChildFile ("gui_silent.png")), "silent snapshot");
+        // on the clip (ARA): the editor says where the noise came from
+        proc.setAraViewForTest ({ true, 1, 1, 0, 2.4f });
+        for (int i = 0; i < 4; ++i) ed->refreshNow();
+        check (writePng (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), dir.getChildFile ("gui_ara.png")), "on the clip (ARA) snapshot");
+        proc.setAraViewForTest ({ false, 0, 0, 0, 0.0f });
         const float red = 10.0f * std::log10 ((gapIn + 1e-20f) / (gapOut + 1e-20f));
         std::printf ("gap reduction: %.1f dB, state %d\n", red, proc.telemetry().state.load());
         check (red > 40.0f, "gap noise reduced by more than 40 dB");

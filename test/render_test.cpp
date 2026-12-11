@@ -244,6 +244,37 @@ int main (int argc, char** argv)
         std::printf ("\n");
     }
 
+    // ---- ON THE CLIP (ARA): the whole take is read first, then playback starts with the noise already known
+    {
+        Engine reader; reader.prepare (sr); reader.setTightness (tight); reader.setCaptureBest (true);
+        std::vector<float> scratch = in;
+        for (size_t i = 0; i < n; i += 4096) reader.process (scratch.data() + i, nullptr, (int) std::min<size_t> (4096, n - i));
+        const auto prof = reader.takeBestProfile();
+        Engine play; play.prepare (sr); play.setTightness (tight);
+        const bool primed = play.primeWith (prof);
+        std::vector<float> yp = in;
+        for (size_t i = 0; i < n; i += 256) play.process (yp.data() + i, nullptr, (int) std::min<size_t> (256, n - i));
+        std::vector<float> op (n, 0.0f);
+        for (size_t i = 0; i + lat < n; ++i) op[i] = yp[i + lat];
+        if (std::getenv ("DA_CLIPDIFF"))
+            for (double t = 2.5; t < 28.5; t += 0.25)
+            {
+                double d = 0; for (size_t i = (size_t) (t * sr); i < (size_t) ((t + 0.25) * sr); ++i) d = std::max (d, (double) std::abs (op[i] - in[i]));
+                if (d > 0.01) std::printf ("   clip differs from the input at %.2f s by %.3f (clean %.1f dB, noise %.1f)\n", t, d, rms (clean, t, t + 0.25), noiseDb);
+            }
+        double worst = 0;   // while playing, the clip version must match the live version once both know the noise
+        for (size_t i = (size_t) (2.5 * sr); i < (size_t) (28.5 * sr); ++i) worst = std::max (worst, (double) std::abs (op[i] - o[i]));
+        std::printf ("ON THE CLIP: profile %s from a %.1f s quiet stretch | first 0.5 s: live %.1f dB, clip %.1f dB | 0.5-1.9 s: live %.1f, clip %.1f dB"
+                     " | 2.5-28.5 s same as live within %.4f\n",
+                     primed ? "used" : "NOT USED", prof.quietSeconds, rms (o, 0.02, 0.5), rms (op, 0.02, 0.5), rms (o, 0.5, 1.9), rms (op, 0.5, 1.9), worst);
+        if (std::getenv ("DA_CHECK_CLIP"))
+        {
+            const bool ok = primed && rms (op, 0.02, 0.5) < noiseDb - 30.0 && rms (op, 0.02, 0.5) < rms (o, 0.02, 0.5) - 10.0;
+            std::printf ("[%s] on the clip the first gap is silent from the start\n", ok ? "PASS" : "FAIL");
+            if (! ok) return 1;
+        }
+    }
+
     std::vector<float> removed (n);
     for (size_t i = 0; i < n; ++i) removed[i] = in[i] - o[i];
     writeWav (out + "/before.wav", in, sr);

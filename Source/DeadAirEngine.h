@@ -95,10 +95,43 @@ struct Telemetry
 };
 
 //==============================================================================
+// What Dead Air learned about the noise: the hum and hiss spectrum, its level and its peaks. On the clip
+// (ARA) the whole take is read first and the profile from its longest quiet stretch is handed to playback,
+// so the gate knows the noise from the first note (no second of listening at the start, no hum leaking
+// through the first gaps).
+struct NoiseProfile
+{
+    std::vector<float> noise;          // power per FFT bin
+    float noiseTd = 0, noisePk = 0, floorDb = -120.0f;
+    double fs = 0; int N = 0;
+    float quietSeconds = 0;            // how long the quiet stretch it came from was
+    bool valid() const { return N > 0 && (int) noise.size() == N / 2 + 1 && fs > 0; }
+};
+
+//==============================================================================
 class Engine
 {
 public:
     Telemetry tele;
+
+    // ---- whole-take learning (ARA): keep the profile from the longest quiet stretch
+    void setCaptureBest (bool on) { captureBest = on; bestRun = 0; quietRun = 0; best = NoiseProfile(); }
+    // call once the whole take has been processed; the profile is invalid if the take never went quiet
+    NoiseProfile takeBestProfile() { considerRun(); return best; }
+
+    // start from a known noise profile (from the same sample rate), as if it had been learned just now
+    bool primeWith (const NoiseProfile& p)
+    {
+        if (! p.valid() || p.N != N || std::abs (p.fs - fs) > 0.5) return false;
+        noise = p.noise; noiseTd = p.noiseTd; noisePk = p.noisePk;
+        floorDb = p.floorDb; floorInit = true;
+        learnedFrames = std::max (learnedFrames, (int) framesPerSec); learned = true;
+        // start shut: the noise is known, so there is nothing to wait for. A note at the very start still
+        // opens it in time (the look-ahead hears the attack first).
+        gate = 0.0f; isOpen = false; holdLeft = 0;
+        return true;
+    }
+    bool isLearned() const { return learned; }
 
     void prepare (double sampleRate)
     {
@@ -376,6 +409,7 @@ private:
             ++learnedFrames;
             if (learnedFrames > (int) (0.3f * framesPerSec)) learned = true;
         }
+        if (captureBest) { if (quiet && learned) ++quietRun; else considerRun(); }
 
         // after a fast clamp the analysis must not keep "remembering" the note that was just muted:
         // its memory stays wiped for longer than its window, then bands must qualify afresh
@@ -457,6 +491,20 @@ private:
         };
         return dist (2) < 1.0f && dist (4) < 1.0f;
     }
+
+    void considerRun()
+    {
+        if (quietRun > bestRun && learned)
+        {
+            bestRun = quietRun;
+            best.noise = noise; best.noiseTd = noiseTd; best.noisePk = noisePk; best.floorDb = floorDb;
+            best.fs = fs; best.N = N; best.quietSeconds = (float) quietRun / framesPerSec;
+        }
+        quietRun = 0;
+    }
+    bool captureBest = false;
+    int quietRun = 0, bestRun = 0;
+    NoiseProfile best;
 
     // long-term broadband floor: falls immediately, rises slowly toward the 6 s minimum
     void trackFloor (float E, bool couldBeNoise)
